@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Albion Atlas Vietnam — Bộ Máy Tính Kinh Tế Albion Online</title>
+  <meta name="description" content="Bộ máy tính kinh tế Albion Online tiếng Việt: Sổ Ruộng (73 hoạt động), Tinh luyện, Craft có lãi, Sổ thợ, Biến đổi, ROI Đảo, Tuyến buôn và Thư viện giá trực tiếp." />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-row">
+        <div class="brand">
+          <span>⚔️ Albion Atlas Vietnam</span>
+          <span class="brand-badge">Live Orderbook</span>
+        </div>
+        <div class="global-bar">
+          <select id="gServer" title="Máy chủ Albion">
+            <option value="east" selected>Asia (Singapore)</option>
+            <option value="west">Americas (US)</option>
+            <option value="europe">Europe (EU)</option>
+          </select>
+          <label class="chip-toggle" title="Premium giảm thuế bán từ 8% xuống 4% (+2,5% phí đặt lệnh bán)">
+            <input type="checkbox" id="gPremium" checked /> Premium
+          </label>
+          <label class="chip-toggle" title="Bán bằng Lệnh bán (+2,5% setup fee) hoặc Bán ngay vào lệnh mua (0% setup fee)">
+            <input type="checkbox" id="gSellOrder" checked /> Lệnh bán
+          </label>
+          <label class="chip-toggle" title="Mua nguyên liệu bằng Lệnh mua (+2,5% setup fee)">
+            <input type="checkbox" id="gBuyOrder" /> Lệnh mua +2,5%
+          </label>
+          <button type="button" class="btn btn-primary" id="btnRefreshAll">↻ Làm mới giá</button>
+          <button type="button" class="btn btn-danger btn-sm" id="btnResetManual" hidden>Xóa giá tay (<span id="manualCount">0</span>)</button>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" id="mainNav" role="tablist">
+        <button class="nav-tab active" data-view="farm">🌾 Sổ Ruộng (73)</button>
+        <button class="nav-tab" data-view="refine">⚒️ Tinh luyện</button>
+        <button class="nav-tab" data-view="craft">🛡️ Craft có lãi</button>
+        <button class="nav-tab" data-view="labourer">👷 Sổ thợ</button>
+        <button class="nav-tab" data-view="transmute">✨ Biến đổi</button>
+        <button class="nav-tab" data-view="roi">🏝️ ROI Đảo</button>
+        <button class="nav-tab" data-view="routes">🚚 Tuyến buôn</button>
+        <button class="nav-tab" data-view="items">📦 Thư viện giá</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="status-strip">
+      <span id="apiStatus">Sẵn sàng — Nguồn giá: Albion Online Data Project (Orderbook thực tế)</span>
+      <span id="taxSummary">Thuế bán: 6,5% (4% Premium + 2,5% lệnh bán)</span>
+    </div>
+
+    <!-- ==================== 1. SỔ RUỘNG ==================== -->
+    <section id="view-farm" class="view active">
+      <div class="card">
+        <div class="pills" id="farmCatPills">
+          <button class="pill active" data-cat="all">Tất cả (73)</button>
+          <button class="pill" data-cat="crop">🌱 Cây trồng</button>
+          <button class="pill" data-cat="herb">🌿 Thảo mộc</button>
+          <button class="pill" data-cat="produce">🥛 Trứng & Sữa</button>
+          <button class="pill" data-cat="meat">🥩 Xẻ thịt</button>
+          <button class="pill" data-cat="mount">🐴 Thú cưỡi & Trưởng thành</button>
+        </div>
+
+        <div class="grid-4">
+          <div class="field" style="grid-column: span 2;">
+            <label for="farmItem">Chọn cây trồng / vật nuôi</label>
+            <select id="farmItem"></select>
+          </div>
+          <div class="field">
+            <label for="farmCity">Thành đặt đảo</label>
+            <select id="farmCity"></select>
+          </div>
+          <div class="field">
+            <label for="farmPlots">Số lô đất</label>
+            <input type="number" id="farmPlots" min="1" max="200" value="5" />
+          </div>
+        </div>
+
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:12px;">
+          <label class="chip-toggle">
+            <input type="checkbox" id="farmFocus" /> Dùng Focus tưới / chăm
+          </label>
+          <div id="farmFeedModeWrap" style="display:flex; align-items:center; gap:6px;">
+            <span style="font-size:12.5px; color:var(--muted); font-weight:600;">Thức ăn:</span>
+            <div class="seg" id="farmFeedSeg">
+              <button type="button" class="active" data-mode="buy">Mua chợ</button>
+              <button type="button" data-mode="self">Tự trồng</button>
+            </div>
+          </div>
+          <div id="farmButcherWrap" class="field" style="flex-direction:row; align-items:center; gap:6px;">
+            <label for="farmButcherCity" style="margin:0;">Thành xẻ thịt:</label>
+            <select id="farmButcherCity" style="width:auto; padding:5px 8px;"></select>
+          </div>
+          <button type="button" class="btn btn-sm" id="btnFarmBonusCity">★ Chọn thành có Bonus</button>
+        </div>
+      </div>
+
+      <div id="farmHero" class="hero">
+        <div class="hero-top">
+          <div>
+            <span id="farmVerdict" class="badge badge-muted">ĐANG TÍNH...</span>
+            <div class="hero-main" id="farmMainProfit">—</div>
+          </div>
+          <button type="button" class="btn btn-sm" id="btnSendFarmToRoi">→ Đưa lãi/ngày sang ROI Đảo</button>
+        </div>
+        <div class="hero-sub" id="farmSubStats"></div>
+        <div class="breakdown" id="farmBreakdown"></div>
+        <div id="farmBestCityLine" style="margin-top:10px; font-size:13px; color:var(--muted);"></div>
+      </div>
+
+      <details open>
+        <summary>Giá chợ hiện tại & Sửa giá tay (độ tươi real-time)</summary>
+        <div class="details-body">
+          <div class="price-grid" id="farmPriceCards"></div>
+        </div>
+      </details>
+
+      <details>
+        <summary>Xem cách tính chi tiết, Focus & So sánh 7 thành</summary>
+        <div class="details-body">
+          <div id="farmFormulaNotes" style="font-size:13px; color:var(--muted); margin-bottom:12px;"></div>
+          <div class="grid-3" style="margin-bottom:12px;">
+            <div class="field">
+              <label for="farmFocusCost">Focus / ô tưới hoặc chăm</label>
+              <input type="number" id="farmFocusCost" min="0" max="1000" value="1000" />
+            </div>
+            <div class="field">
+              <label for="farmFocusVal">Giá trị quy đổi / điểm Focus (bạc)</label>
+              <input type="number" id="farmFocusVal" min="0" step="any" value="0" />
+            </div>
+            <div class="field">
+              <label for="farmStationFee">Phí trạm xẻ thịt / con (bạc)</label>
+              <input type="number" id="farmStationFee" min="0" step="any" value="0" />
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Thành</th>
+                  <th>Bonus</th>
+                  <th class="num">Lãi / lô / vụ</th>
+                  <th class="num">Lãi / lô / ngày</th>
+                  <th class="num">ROI / vốn</th>
+                </tr>
+              </thead>
+              <tbody id="farmCityRankBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- ==================== 2. TINH LUYỆN (REFINING) ==================== -->
+    <section id="view-refine" class="view">
+      <div class="card">
+        <div class="card-title">⚒️ Máy tính Tinh luyện (Refining) — RRR & Phí Dinh Dưỡng Chuẩn</div>
+        <div class="grid-4">
+          <div class="field">
+            <label for="refType">Loại tài nguyên</label>
+            <select id="refType"></select>
+          </div>
+          <div class="field">
+            <label for="refTier">Bậc (Tier)</label>
+            <select id="refTier">
+              <option value="2">T2</option><option value="3">T3</option><option value="4">T4</option>
+              <option value="5" selected>T5</option><option value="6">T6</option><option value="7">T7</option><option value="8">T8</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="refEnchant">Phù phép (Enchant)</label>
+            <select id="refEnchant">
+              <option value="0">.0 (Thường)</option><option value="1">.1</option><option value="2">.2</option><option value="3">.3</option><option value="4">.4</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="refCity">Thành chợ lấy giá</label>
+            <select id="refCity"></select>
+          </div>
+        </div>
+        <div class="grid-4" style="margin-top:10px;">
+          <div class="field" style="grid-column: span 2;">
+            <label for="refPreset">Khu vực & Mức Bonus RRR</label>
+            <select id="refPreset"></select>
+          </div>
+          <div class="field">
+            <label for="refFee">Phí trạm / 100 Nutrition</label>
+            <input type="number" id="refFee" min="0" value="400" />
+          </div>
+          <div class="field">
+            <label for="refQty">Số lượng thành phẩm</label>
+            <input type="number" id="refQty" min="1" value="100" />
+          </div>
+        </div>
+      </div>
+
+      <div id="refHero" class="hero">
+        <div class="hero-top">
+          <div>
+            <span id="refVerdict" class="badge badge-muted">—</span>
+            <div class="hero-main" id="refMainProfit">—</div>
+          </div>
+          <span id="refRrrBadge" class="badge badge-blue">RRR —</span>
+        </div>
+        <div class="hero-sub" id="refSubStats"></div>
+        <div class="breakdown" id="refBreakdown"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Giá nguyên liệu & thành phẩm (nhập tay để thử kịch bản)</div>
+        <div class="price-grid" id="refPriceCards"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. CRAFT CÓ LÃI ==================== -->
+    <section id="view-craft" class="view">
+      <div class="card">
+        <div class="card-title">🛡️ Craft có lãi — Khóa luật Artifact 0% RRR + Hỗ trợ Black Market</div>
+        <div class="grid-4">
+          <div class="field">
+            <label for="craftCat">Nhóm trang bị</label>
+            <select id="craftCat"></select>
+          </div>
+          <div class="field" style="grid-column: span 2;">
+            <label for="craftItem">Vật phẩm Craft</label>
+            <select id="craftItem"></select>
+          </div>
+          <div class="field">
+            <label for="craftQty">Số lượng</label>
+            <input type="number" id="craftQty" min="1" value="10" />
+          </div>
+        </div>
+        <div class="grid-4" style="margin-top:10px;">
+          <div class="field">
+            <label for="craftBuyCity">Thành mua nguyên liệu</label>
+            <select id="craftBuyCity"></select>
+          </div>
+          <div class="field">
+            <label for="craftSellCity">Thành bán thành phẩm</label>
+            <select id="craftSellCity"></select>
+          </div>
+          <div class="field">
+            <label for="craftPB">Production Bonus (%)</label>
+            <select id="craftPB">
+              <option value="33" selected>Royal có Bonus +15% (RRR 24,8%)</option>
+              <option value="92">Royal Bonus + Focus (RRR 47,9%)</option>
+              <option value="18">Royal thường (RRR 15,2%)</option>
+              <option value="77">Royal thường + Focus (RRR 43,5%)</option>
+              <option value="0">Đảo thường không Focus (RRR 0%)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="craftFee">Phí trạm / 100 Nutrition</label>
+            <input type="number" id="craftFee" min="0" value="400" />
+          </div>
+        </div>
+      </div>
+
+      <div id="craftHero" class="hero">
+        <div class="hero-top">
+          <div>
+            <span id="craftVerdict" class="badge badge-muted">—</span>
+            <div class="hero-main" id="craftMainProfit">—</div>
+          </div>
+          <span id="craftArtifactNote" class="badge badge-amber" hidden>⚠️ Có Artifact — Không hoàn RRR (0%)</span>
+        </div>
+        <div class="hero-sub" id="craftSubStats"></div>
+        <div class="breakdown" id="craftBreakdown"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Chi tiết nguyên liệu & Giá chợ (sửa tay được)</div>
+        <div class="price-grid" id="craftPriceCards"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. SỔ THỢ (LABOURER) ==================== -->
+    <section id="view-labourer" class="view">
+      <div class="card">
+        <div class="card-title">👷 Máy tính Sổ thợ (Labourer) — Hạnh phúc → Yield % (tối đa 150%)</div>
+        <div class="grid-4">
+          <div class="field" style="grid-column: span 2;">
+            <label for="labType">Loại Thợ (Labourer)</label>
+            <select id="labType"></select>
+          </div>
+          <div class="field">
+            <label for="labTier">Bậc Sổ (Tier)</label>
+            <select id="labTier">
+              <option value="2">T2</option><option value="3">T3</option><option value="4">T4</option>
+              <option value="5" selected>T5</option><option value="6">T6</option><option value="7">T7</option><option value="8">T8</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="labCity">Thành chợ</label>
+            <select id="labCity"></select>
+          </div>
+        </div>
+        <div class="grid-4" style="margin-top:10px;">
+          <div class="field">
+            <label for="labHappiness">Điểm Hạnh phúc (Happiness)</label>
+            <input type="number" id="labHappiness" min="0" max="1500" value="300" />
+            <small id="labHappyHint">Mục tiêu 100%: 150 · 150%: 300</small>
+          </div>
+          <div class="field">
+            <label for="labYieldOverride">Ghi đè Yield % (để trống = tự tính)</label>
+            <input type="number" id="labYieldOverride" min="50" max="150" placeholder="50–150%" />
+          </div>
+          <div class="field">
+            <label for="labHouses">Số nhà (mỗi nhà 3 thợ)</label>
+            <input type="number" id="labHouses" min="1" max="50" value="11" />
+          </div>
+          <div class="field">
+            <label for="labOther">Chi phí khác / lượt</label>
+            <input type="number" id="labOther" min="0" value="0" />
+          </div>
+        </div>
+      </div>
+
+      <div id="labHero" class="hero">
+        <div class="hero-top">
+          <div>
+            <span id="labVerdict" class="badge badge-muted">—</span>
+            <div class="hero-main" id="labMainProfit">—</div>
+          </div>
+          <button type="button" class="btn btn-sm" id="btnSendLabToRoi">→ Đưa lãi/ngày sang ROI Đảo</button>
+        </div>
+        <div class="hero-sub" id="labSubStats"></div>
+        <div class="breakdown" id="labBreakdown"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Giá Sổ đầy, Sổ rỗng & Tài nguyên trả về</div>
+        <div class="price-grid" id="labPriceCards"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. BIẾN ĐỔI (TRANSMUTE) ==================== -->
+    <section id="view-transmute" class="view">
+      <div class="card">
+        <div class="card-title">✨ Máy tính Biến đổi tài nguyên (Transmute)</div>
+        <div class="grid-4">
+          <div class="field">
+            <label for="trType">Loại tài nguyên</label>
+            <select id="trType">
+              <option value="ORE">Quặng (Ore)</option>
+              <option value="WOOD">Gỗ (Wood)</option>
+              <option value="HIDE">Da thô (Hide)</option>
+              <option value="FIBER">Bông (Fiber)</option>
+              <option value="ROCK">Đá thô (Stone)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="trFrom">Từ bậc</label>
+            <select id="trFrom"></select>
+          </div>
+          <div class="field">
+            <label for="trTo">Sang bậc</label>
+            <select id="trTo"></select>
+          </div>
+          <div class="field">
+            <label for="trCity">Thành chợ</label>
+            <select id="trCity"></select>
+          </div>
+        </div>
+        <div class="grid-3" style="margin-top:10px;">
+          <div class="field">
+            <label for="trFactor">Hệ số phí Global (Global Discount Factor)</label>
+            <input type="number" id="trFactor" min="0.1" max="5" step="0.05" value="1.0" />
+          </div>
+          <div class="field">
+            <label for="trStation">Phí trạm / bước (bạc)</label>
+            <input type="number" id="trStation" min="0" value="0" />
+          </div>
+          <div class="field">
+            <label for="trQty">Số lượng</label>
+            <input type="number" id="trQty" min="1" value="100" />
+          </div>
+        </div>
+      </div>
+
+      <div id="trHero" class="hero">
+        <div class="hero-top">
+          <div>
+            <span id="trVerdict" class="badge badge-muted">—</span>
+            <div class="hero-main" id="trMainProfit">—</div>
+          </div>
+          <span id="trPathBadge" class="badge badge-blue">Lộ trình: —</span>
+        </div>
+        <div class="hero-sub" id="trSubStats"></div>
+        <div class="breakdown" id="trBreakdown"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Giá đầu vào & đầu ra</div>
+        <div class="price-grid" id="trPriceCards"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 6. ROI ĐẢO ==================== -->
+    <section id="view-roi" class="view">
+      <div class="card">
+        <div class="card-title">🏝️ Tính Hoàn Vốn & ROI Đảo (Island Payback)</div>
+        <div class="grid-3">
+          <div class="field">
+            <label for="roiLevel">Nâng cấp Đảo (chọn nhanh cấp)</label>
+            <select id="roiLevel">
+              <option value="0">Tự nhập vốn</option>
+              <option value="1">Cấp 1 (18.750 bạc)</option>
+              <option value="2">Cấp 2 (75.000 bạc)</option>
+              <option value="3">Cấp 3 (262.500 bạc)</option>
+              <option value="4">Cấp 4 (825.000 bạc)</option>
+              <option value="5">Cấp 5 (2.075.000 bạc)</option>
+              <option value="6" selected>Cấp 6 tối đa (4.575.000 bạc)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="roiIslandCost">Vốn nâng cấp đảo (bạc)</label>
+            <input type="number" id="roiIslandCost" min="0" value="4575000" />
+          </div>
+          <div class="field">
+            <label for="roiSetupCost">Chi phí xây nhà / nội thất / chuồng (bạc)</label>
+            <input type="number" id="roiSetupCost" min="0" value="1500000" />
+          </div>
+        </div>
+        <div class="grid-2" style="margin-top:10px;">
+          <div class="field">
+            <label for="roiWorking">Vốn lưu động (giống, thức ăn, sổ thợ)</label>
+            <input type="number" id="roiWorking" min="0" value="500000" />
+          </div>
+          <div class="field">
+            <label for="roiDaily">Lãi ròng mỗi ngày trên đảo (bạc / 24h)</label>
+            <input type="number" id="roiDaily" step="any" value="150000" />
+          </div>
+        </div>
+      </div>
+
+      <div id="roiHero" class="hero">
+        <div class="hero-top">
+          <div>
+            <span id="roiVerdict" class="badge badge-muted">—</span>
+            <div class="hero-main" id="roiMainPayback">—</div>
+          </div>
+        </div>
+        <div class="hero-sub" id="roiSubStats"></div>
+        <div class="breakdown" id="roiBreakdown"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 7. TUYẾN BUÔN (TRADE ROUTES) ==================== -->
+    <section id="view-routes" class="view">
+      <div class="card">
+        <div class="card-title">🚚 Tra Tuyến Buôn Chênh Lệch (Arbitrage) — Lọc Giá Cũ & Cảnh Báo Red Zone</div>
+        <div class="grid-4">
+          <div class="field">
+            <label for="rtPreset">Nhóm hàng quét</label>
+            <select id="rtPreset"></select>
+          </div>
+          <div class="field">
+            <label for="rtMaxAge">Lọc độ tươi giá</label>
+            <select id="rtMaxAge">
+              <option value="1">≤ 1 giờ (Rất tươi)</option>
+              <option value="6" selected>≤ 6 giờ (Khuyên dùng)</option>
+              <option value="24">≤ 24 giờ</option>
+              <option value="99999">Tất cả (kể cả giá cũ)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="rtZone">Vùng vận chuyển</label>
+            <select id="rtZone">
+              <option value="all" selected>Tất cả (gồm Caerleon / BM)</option>
+              <option value="safe">Chỉ Royal (An toàn Blue/Yellow)</option>
+            </select>
+          </div>
+          <div class="field" style="justify-content:flex-end;">
+            <button type="button" class="btn btn-primary" id="btnScanRoutes">🔍 Quét tuyến buôn ngay</button>
+          </div>
+        </div>
+        <div id="rtSummary" style="margin-top:10px; font-size:13px; color:var(--muted);"></div>
+      </div>
+
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Vật phẩm</th>
+                <th>Tuyến</th>
+                <th>An toàn</th>
+                <th class="num">Giá mua</th>
+                <th class="num">Giá bán</th>
+                <th class="num">Lãi / món</th>
+                <th class="num">ROI</th>
+                <th>Độ tươi</th>
+              </tr>
+            </thead>
+            <tbody id="rtBody">
+              <tr><td colspan="8" style="text-align:center; color:var(--muted); padding:20px;">Nhấn "Quét tuyến buôn ngay" để lấy giá mới nhất từ Albion Online Data Project.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 8. THƯ VIỆN GIÁ (ITEMS) ==================== -->
+    <section id="view-items" class="view">
+      <div class="card">
+        <div class="card-title">📦 Thư viện Vật phẩm & Bảng giá 7 Thành</div>
+        <div class="grid-3">
+          <div class="field" style="grid-column: span 2;">
+            <label for="itemSearch">Tìm theo tên tiếng Việt, tiếng Anh hoặc Item ID (vd: heo, thịt bò, T5_METALBAR, bag)</label>
+            <input type="text" id="itemSearch" placeholder="Gõ để tìm nhanh..." />
+          </div>
+          <div class="field" style="justify-content:flex-end;">
+            <button type="button" class="btn btn-primary" id="btnLoadSelectedItem">↻ Tải giá 7 thành</button>
+          </div>
+        </div>
+        <div id="itemSearchResults" class="pills" style="margin-top:12px;"></div>
+      </div>
+
+      <div class="card" id="itemPricePanel" hidden>
+        <div class="card-title">
+          <span id="itemPanelTitle">—</span>
+          <span id="itemPanelActions" style="display:flex; gap:6px; flex-wrap:wrap;"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Thành</th>
+                <th class="num">Lệnh bán thấp nhất (Sell Min)</th>
+                <th>Độ tươi (Bán)</th>
+                <th class="num">Lệnh mua cao nhất (Buy Max)</th>
+                <th>Độ tươi (Mua)</th>
+              </tr>
+            </thead>
+            <tbody id="itemPriceBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer-note">
+      Albion Atlas Vietnam · Web tĩnh miễn phí trọn đời · Dữ liệu giá thời gian thực từ Albion Online Data Project (AODP). Công thức RRR, dinh dưỡng trạm, Artifact 0% RRR và Transmute đối chiếu trực tiếp từ dữ liệu game.
+    </footer>
+  </main>
+
+  <script src="./data/craft-catalog.js"></script>
+  <script src="./js/market.js"></script>
+  <script src="./js/engine.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
